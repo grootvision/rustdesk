@@ -117,13 +117,14 @@ for target in ("flutter/windows/runner/resources/app_icon.ico",
 
 # --------------------------------------------------------------- ad banner
 def add_import(s):
-    imp = "import 'package:flutter_hbb/netland_ads.dart';\n"
-    if imp in s:
+    if "flutter_hbb/netland_ads.dart" in s:
         return s
-    anchor = "import 'package:flutter_hbb/netland_theme.dart';\n"
-    if anchor not in s:
+    pat = re.compile(r"import 'package:flutter_hbb/netland_theme.dart';(\r?\n)")
+    if not pat.search(s):
         return None
-    return s.replace(anchor, anchor + imp, 1)
+    return pat.sub(
+        lambda m: m.group(0) + "import 'package:flutter_hbb/netland_ads.dart';" + m.group(1),
+        s, count=1)
 
 
 def add_banner(s):
