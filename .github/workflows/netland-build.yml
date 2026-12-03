@@ -124,19 +124,22 @@ jobs:
       - name: Build Netland
         run: |
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
-          mv ./flutter/build/windows/x64/runner/Release ./Netland
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # NOTE: do not name this folder "Netland": Windows is case-insensitive and the repo already has a
+          # folder called "netland", so the build output would end up nested inside it.
+          mv ./flutter/build/windows/x64/runner/Release ./netland-dist
 
       - name: Find exe name
         shell: bash
         run: |
-          ls Netland/*.exe
-          EXE=$(ls Netland/*.exe | head -1)
+          ls netland-dist
+          EXE=$(ls netland-dist/*.exe | head -1)
           echo "NETLAND_EXE=$EXE" >> "$GITHUB_ENV"
           echo "exe: $EXE"
 
       - name: Zip portable folder
         shell: pwsh
-        run: Compress-Archive -Path Netland -DestinationPath Netland-Windows.zip
+        run: Compress-Archive -Path netland-dist\* -DestinationPath Netland-Windows.zip
 
       - name: Build single-file installer (Netland-install.exe)
         continue-on-error: true
@@ -145,7 +148,7 @@ jobs:
           sed -i '/dpiAware/d' res/manifest.xml || true
           cd libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../Netland/ -o . -e "../../$NETLAND_EXE"
+          python3 ./generate.py -f ../../netland-dist/ -o . -e "../../$NETLAND_EXE"
           cd ../..
           P=$(find . -name 'rustdesk-portable-packer.exe' | head -1)
           echo "packer: $P"
