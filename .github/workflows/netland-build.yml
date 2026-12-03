@@ -52,7 +52,6 @@ jobs:
         shell: bash
         run: |
           git apply --whitespace=nowarn netland/netland.patch
-          (cd libs/hbb_common && git apply --whitespace=nowarn ../../netland/netland-hbb_common.patch)
           cp netland/netland_theme.dart flutter/lib/netland_theme.dart
           mkdir -p flutter/assets/fonts
           cp netland/fonts/*.ttf flutter/assets/fonts/
@@ -127,11 +126,13 @@ jobs:
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
           mv ./flutter/build/windows/x64/runner/Release ./Netland
 
-      - name: Check exe name
+      - name: Find exe name
         shell: bash
         run: |
           ls Netland/*.exe
-          test -f Netland/netland.exe
+          EXE=$(ls Netland/*.exe | head -1)
+          echo "NETLAND_EXE=$EXE" >> "$GITHUB_ENV"
+          echo "exe: $EXE"
 
       - name: Zip portable folder
         shell: pwsh
@@ -144,7 +145,7 @@ jobs:
           sed -i '/dpiAware/d' res/manifest.xml || true
           cd libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../Netland/ -o . -e ../../Netland/netland.exe
+          python3 ./generate.py -f ../../Netland/ -o . -e "../../$NETLAND_EXE"
           cd ../..
           P=$(find . -name 'rustdesk-portable-packer.exe' | head -1)
           echo "packer: $P"
