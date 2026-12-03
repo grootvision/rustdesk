@@ -170,29 +170,28 @@ for target in ("flutter/windows/runner/resources/app_icon.ico",
 
 
 # --------------------------------------------------------------- ad banner
-def add_import(s):
-    imp = "import 'package:flutter_hbb/netland_ads.dart';\n"
-    if imp in s:
-        return s
-    anchor = "import 'package:flutter_hbb/netland_theme.dart';\n"
-    if anchor not in s:
-        return None
-    return s.replace(anchor, anchor + imp, 1)
-
-
 def add_banner(s):
-    if "NetlandAdBanner()" in s:
+    """Adds the import AND the banner together (all or nothing).
+    Works with both LF and CRLF line endings (Windows checkouts use CRLF)."""
+    if "NetlandAdBanner" in s:
         return s
+    nl = "\r\n" if "\r\n" in s else "\n"
+    imp = "import 'package:flutter_hbb/netland_ads.dart';"
+    m = re.search(r"import 'package:flutter_hbb/netland_theme\.dart';", s)
+    if m is None:
+        m = re.search(r"import 'package:flutter/material\.dart';", s)
+    if m is None:
+        return None
     pat = re.compile(
-        r'(\n[ \t]*)(Row\(\s*children:\s*\[\s*Flexible\(child:\s*_buildRemoteIDTextField\(context\)\))')
+        r'([ \t]*)(Row\(\s*children:\s*\[\s*Flexible\(child:\s*_buildRemoteIDTextField\(context\)\))')
     if len(pat.findall(s)) != 1:
         return None
-    return pat.sub(r'\1const NetlandAdBanner(),\1\2', s, count=1)
+    s = pat.sub(lambda k: k.group(1) + "const NetlandAdBanner()," + nl + k.group(1) + k.group(2), s, count=1)
+    return s[:m.end()] + nl + imp + s[m.end():]
 
 
 cp = "flutter/lib/desktop/pages/connection_page.dart"
-step("ad banner import", cp, add_import, required=False)
-step("ad banner placement", cp, add_banner, required=False)
+step("ad banner (import + placement)", cp, add_banner, required=False)
 
 # put the Dart file in place with the ads URL baked in
 dart = open(os.path.join(HERE, "netland_ads.dart"), encoding="utf-8").read()
