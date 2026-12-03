@@ -771,12 +771,6 @@ index e549467..416bb3c 100644
  
    # An image asset can refer to one or more resolution-specific "variants", see
    # https://flutter.dev/assets-and-images/#resolution-aware.
-diff --git a/libs/hbb_common b/libs/hbb_common
---- a/libs/hbb_common
-+++ b/libs/hbb_common
-@@ -1 +1 @@
--Subproject commit 450cc1d7b729cfa8d19b5a7527c9cc2fe54cf5eb
-+Subproject commit 450cc1d7b729cfa8d19b5a7527c9cc2fe54cf5eb-dirty
 diff --git a/src/common.rs b/src/common.rs
 index 12916ab..ee71a1f 100644
 --- a/src/common.rs

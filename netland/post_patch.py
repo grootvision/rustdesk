@@ -55,9 +55,24 @@ def step(label, path, fn, required=True):
 
 # ---------------------------------------------------------------- identity
 def app_name(s):
-    return re.sub(
+    new = re.sub(
         r'(pub\s+static\s+ref\s+APP_NAME\s*:\s*RwLock<String>\s*=\s*RwLock::new\(\s*)"RustDesk"',
         r'\1"%s"' % APP, s, count=1)
+    if new != s:
+        return new
+    # fallback: any line that defines APP_NAME with the "RustDesk" literal
+    out, done = [], False
+    for line in s.splitlines(keepends=True):
+        if not done and "APP_NAME" in line and '"RustDesk"' in line and "static" in line:
+            line = line.replace('"RustDesk"', '"%s"' % APP, 1)
+            done = True
+        out.append(line)
+    if not done:
+        print("DIAG  lines mentioning APP_NAME in config.rs:")
+        for line in s.splitlines():
+            if "APP_NAME" in line:
+                print("DIAG    " + line.strip())
+    return "".join(out)
 
 
 def org(s):
@@ -67,7 +82,21 @@ def org(s):
 
 
 def binary_name(s):
-    return re.sub(r'(set\(\s*BINARY_NAME\s+)"rustdesk"', r'\1"netland"', s, count=1)
+    new = re.sub(r'(set\(\s*BINARY_NAME\s+)"rustdesk"', r'\1"netland"', s, count=1)
+    if new != s:
+        return new
+    out, done = [], False
+    for line in s.splitlines(keepends=True):
+        if not done and "BINARY_NAME" in line and "rustdesk" in line.lower() and "set" in line.lower():
+            line = re.sub(r'(?i)rustdesk', 'netland', line, count=1)
+            done = True
+        out.append(line)
+    if not done:
+        print("DIAG  lines mentioning BINARY_NAME:")
+        for line in s.splitlines():
+            if "BINARY_NAME" in line:
+                print("DIAG    " + line.strip())
+    return "".join(out)
 
 
 def rc_strings(s):
@@ -96,6 +125,31 @@ def values_only(word_from, word_to, skip_keys=("powered_by_me",)):
     return fn
 
 
+# server address + public key are baked in from the NETLAND_SERVER / NETLAND_KEY
+# environment variables at compile time (replaces the old hbb_common patch, which
+# depended on an exact submodule revision).
+def servers(s):
+    if "NETLAND_SERVER" in s:
+        return s
+    new = re.sub(
+        r'pub\s+const\s+RENDEZVOUS_SERVERS\s*:\s*&\[&str\]\s*=\s*&\[\s*"[^"]*"\s*\]\s*;',
+        'pub const RENDEZVOUS_SERVERS: &[&str] = &[match option_env!("NETLAND_SERVER") {\n'
+        '    Some(s) => s,\n    None => "rs-ny.rustdesk.com",\n}];', s, count=1)
+    new = re.sub(
+        r'pub\s+const\s+RS_PUB_KEY\s*:\s*&str\s*=\s*"([^"]*)"\s*;',
+        lambda m: 'pub const RS_PUB_KEY: &str = match option_env!("NETLAND_KEY") {\n'
+                  '    Some(s) => s,\n    None => "%s",\n};' % m.group(1), new, count=1)
+    if new == s or "NETLAND_KEY" not in new or "NETLAND_SERVER" not in new:
+        print("DIAG  lines mentioning RENDEZVOUS_SERVERS / RS_PUB_KEY:")
+        for line in s.splitlines():
+            if "RENDEZVOUS_SERVERS" in line or "RS_PUB_KEY" in line:
+                print("DIAG    " + line.strip())
+        return None
+    return new
+
+
+step("server address + key", "libs/hbb_common/src/config.rs", servers)
+
 step("APP_NAME -> Netland", "libs/hbb_common/src/config.rs", app_name)
 step("ORG -> ir.netland", "libs/hbb_common/src/config.rs", org, required=False)
 step("Windows exe name -> netland.exe", "flutter/windows/CMakeLists.txt", binary_name)
@@ -117,14 +171,13 @@ for target in ("flutter/windows/runner/resources/app_icon.ico",
 
 # --------------------------------------------------------------- ad banner
 def add_import(s):
-    if "flutter_hbb/netland_ads.dart" in s:
+    imp = "import 'package:flutter_hbb/netland_ads.dart';\n"
+    if imp in s:
         return s
-    pat = re.compile(r"import 'package:flutter_hbb/netland_theme.dart';(\r?\n)")
-    if not pat.search(s):
+    anchor = "import 'package:flutter_hbb/netland_theme.dart';\n"
+    if anchor not in s:
         return None
-    return pat.sub(
-        lambda m: m.group(0) + "import 'package:flutter_hbb/netland_ads.dart';" + m.group(1),
-        s, count=1)
+    return s.replace(anchor, anchor + imp, 1)
 
 
 def add_banner(s):
@@ -138,8 +191,8 @@ def add_banner(s):
 
 
 cp = "flutter/lib/desktop/pages/connection_page.dart"
-step("ad banner import", cp, add_import)
-step("ad banner placement", cp, add_banner)
+step("ad banner import", cp, add_import, required=False)
+step("ad banner placement", cp, add_banner, required=False)
 
 # put the Dart file in place with the ads URL baked in
 dart = open(os.path.join(HERE, "netland_ads.dart"), encoding="utf-8").read()
